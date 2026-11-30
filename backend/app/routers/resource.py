@@ -21,6 +21,24 @@ def require_service(module: str):
     return service
 
 
+@router.post("/calibration_certificate/import", response_model=ActionResult)
+def import_certificate(payload: EntryPayload) -> ActionResult:
+    """证书导入核验：仪器编号、校准项目、签发有效期同时核对，不按设备类型代用。"""
+    service = require_service("calibration_certificate")
+    entry, missing, receipt = service.import_certificate(payload.values)
+    if missing:
+        return ActionResult(
+            ok=False,
+            message=f"缺少必填字段：{'、'.join(missing)}",
+            receipt=receipt,
+        )
+    if entry is None:
+        return ActionResult(
+            ok=False, message=receipt.get("message", "证书核验未通过"), receipt=receipt
+        )
+    return ActionResult(ok=True, message=receipt["message"], entry=entry, receipt=receipt)
+
+
 @router.get("/{module}", response_model=PageResult[dict])
 def list_entries(
     module: str,
@@ -85,7 +103,10 @@ def get_entry(module: str, entry_id: int) -> dict[str, Any]:
 @router.post("/{module}", response_model=ActionResult)
 def create_entry(module: str, payload: EntryPayload) -> ActionResult:
     service = require_service(module)
-    entry, missing = service.create_entry(payload.values)
+    try:
+        entry, missing = service.create_entry(payload.values)
+    except NotImplementedError as exc:
+        return ActionResult(ok=False, message=str(exc))
     if missing:
         return ActionResult(ok=False, message=f"缺少必填字段：{'、'.join(missing)}")
     return ActionResult(ok=True, message=f"{service.ENTITY}已登记", entry=entry)
@@ -94,5 +115,9 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
-    return ActionResult(ok=entry is not None, message=message, entry=entry)
+    entry, message, receipt = service.run_action(
+        entry_id,
+        payload.action.strip(),
+        context={"certificate_no": payload.certificate_no},
+    )
+    return ActionResult(ok=entry is not None, message=message, entry=entry, receipt=receipt)

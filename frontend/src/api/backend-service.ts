@@ -38,10 +38,22 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  certificateNo?: string,
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, certificate_no: certificateNo ?? null }),
+  })
+  return await response.json()
+}
+
+/** 校准证书导入核验：后端同时核对仪器编号、校准项目和签发有效期，返回结构化回执。 */
+export async function importCertificate(
+  values: Record<string, string>,
+): Promise<ActionResult> {
+  const response = await request('/api/calibration_certificate/import', {
+    method: 'POST',
+    body: JSON.stringify({ values }),
   })
   return await response.json()
 }

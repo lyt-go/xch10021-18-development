@@ -19,6 +19,8 @@ class ActionResult(BaseModel):
     ok: bool
     message: str
     entry: dict[str, Any] | None = None
+    # 结构化回执：证书导入/核验、设备启用等场景返回实际版本与是否补核。
+    receipt: dict[str, Any] | None = None
 
 
 class EntryPayload(BaseModel):
@@ -29,3 +31,5 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 标记运行时可指定证书号；不指定则由服务按仪器编号自动解析当前可用版本。
+    certificate_no: str | None = None

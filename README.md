@@ -15,9 +15,9 @@
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
-│   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/resource.py  通用查询/导出/登记/动作接口（含证书导入核验）
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
-│   ├── app/services/base.py     共享服务骨架
+│   ├── app/services/calibration_certificate.py  证书导入核验、版本与启用核验
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
 └── docker-compose.yml
@@ -62,8 +62,9 @@ npm run dev
 | 生物多样性评估 | `biodiversity_index` | 评估记录 | 评估区域、Shannon指数、Simpson指数 |
 | 污染源排查 | `pollution_source` | 排查记录 | 排查区域、污染类型、疑似来源 |
 | 栖息地制图 | `habitat_map` | 栖息地图层 | 图层名称、覆盖海域、底质类型 |
-| 设备部署 | `equipment_deploy` | 设备记录 | 设备编号、设备类型、部署站点 |
+| 设备部署 | `equipment_deploy` | 设备记录 | 设备编号、设备类型、校准项目、部署日期、启用证书号 |
 | 数据校准 | `data_calibration` | 校准记录 | 仪器编号、校准项目、标准值 |
+| 校准证书 | `calibration_certificate` | 厂商校准证书（准用凭据） | 证书编号、版本号、仪器编号、校准项目、签发日期、有效期至、偏差值 |
 | 调查航次 | `research_voyage` | 航次档案 | 航次编号、调查海域、起止日期 |
 | 模型模拟 | `model_simulation` | 模拟记录 | 模拟主题、模型类型、输入参数 |
 | 评价报告 | `assessment_report` | 报告档案 | 报告标题、监测周期、评价海域 |
@@ -75,3 +76,21 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 校准证书导入核验与设备启用
+
+数据校准的手工登记保留不变；仪器厂商证书通过「校准证书」模块导入为设备准用凭据，
+不允许走通用登记绕过核验（`POST /api/calibration_certificate` 会被拒绝）。
+
+- 导入接口：`POST /api/calibration_certificate/import`，回执放在响应的 `receipt` 字段。
+- 三要素同时核验，任一不通过即拒绝且不落库：
+  - 仪器编号必须与设备部署中的设备编号逐字一致，禁止按设备类型代用；
+  - 校准项目必须与该设备登记的校准项目一致；
+  - 签发有效期（签发日期不晚于有效期至），已过期证书可登记为待核但不能核验为可用。
+- 同一证书编号 + 仪器编号的补发证书按版本号递增，旧登记全部保留；
+  偏差值不同的新版本进入「待核」并标记 `需补核`，回执与列表明确当前待核/当前可用版本。
+- 证书动作「核验通过」后新版本成为当前可用，同序列旧可用版本自动转「已失效」（登记保留）。
+- 设备「标记运行」（`POST /api/equipment_deploy/{id}/actions`，可带 `certificate_no`）必须满足：
+  证书仪器编号与本设备一致、状态为可用、有效期覆盖设备的部署日期；通过后设备记录落库
+  `启用证书号`、`启用证书版本` 和核验说明，回执给出实际使用版本及是否需补核。
+- 已过期证书、其他仪器持有的同号证书都不能替当前仪器通过启用核验。

@@ -14,6 +14,8 @@ export type ModuleMeta = {
   entity: string
   desc: string
   fields: string[]
+  /** 证书模块专用：导入弹窗只采集这些字段，版本/状态由后端核验生成。 */
+  importFields?: string[]
   statuses: string[]
   actions: string[]
   actionTargets: Record<string, string>
@@ -31,6 +33,22 @@ export type PageResult = {
 export type ActionResult = {
   ok: boolean
   message: string
+  entry?: EntryRow | null
+  receipt?: {
+    accepted?: boolean
+    duplicate?: boolean
+    recheck_required?: boolean
+    certificate_no?: string
+    instrument_no?: string
+    version_no?: number
+    version_status?: string
+    pending_versions?: number[]
+    superseded_versions?: number[]
+    checks?: Record<string, string>
+    warnings?: string[]
+    errors?: string[]
+    [key: string]: unknown
+  } | null
 }
 
 export type OverviewResult = {
